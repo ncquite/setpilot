@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<title>SetPilot — PDF</title>
+<style>
+  body { margin: 0; background: #0e0e11; color: #eee; font: 15px system-ui; height: 100vh; display: flex; flex-direction: column; }
+  header { padding: 12px 18px; display: flex; gap: 20px; align-items: center; }
+  #song { font-weight: 600; flex: 1; }
+  button { padding: 6px 12px; cursor: pointer; }
+  #message { padding: 24px; white-space: pre-wrap; }
+  iframe { flex: 1; width: 100%; border: 0; background: white; }
+  [hidden] { display: none; }
+</style>
+<header><span id="song">SetPilot — PDF</span><button id="reload">Neu laden</button></header>
+<div id="message">Verbindung wird hergestellt …</div>
+<iframe id="pdf" title="PDF zum aktuellen Song" hidden></iframe>
+<script type="module" src="/pdf.js"></script>
+</html>

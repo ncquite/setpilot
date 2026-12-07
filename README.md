@@ -172,3 +172,31 @@ be released as open source under the same license.
 
 The bundled AbletonOSC remote script keeps its own MIT license; see
 [THIRD-PARTY.md](THIRD-PARTY.md).
+
+### Song PDF window
+
+The desktop app opens a separate, resizable PDF window alongside the setlist.
+Reopen it with **Window → PDF anzeigen** or **Ctrl/Cmd+Shift+P**. It follows the
+current song, including next/previous and automatic transitions, and opens the
+mapped page in the built-in PDF viewer. You can scroll through the entire PDF.
+For `npm start`, open `http://localhost:4747/pdf.html` in a second browser window.
+
+Edit `song-pdfs.json` manually. With `npm start` this file is in the project root;
+the desktop app creates it in Electron's user data directory. Its exact path is
+shown in the PDF window when a song has no mapping. Example:
+
+```json
+{
+  "Song A": { "source": "pdfs/songbook.pdf", "page": 1 },
+  "Song B": { "source": "pdfs/songbook.pdf", "page": 7 },
+  "Song C": { "source": "/absolute/path/another.pdf", "page": 3 }
+}
+```
+
+Song names must match exactly. Page numbers start at **1** and refer to PDF pages,
+not printed page labels. Sources are local file paths; relative paths resolve
+against the directory containing `song-pdfs.json`. On Windows use forward slashes
+or escaped backslashes. Changes are picked up within two seconds; **Neu laden**
+forces the displayed PDF to reload. Missing mappings, invalid JSON and unreadable
+files are reported in the PDF window. PDF files are accessible only from the
+local computer, even when the LAN remote is enabled.

@@ -128,6 +128,12 @@ function render() {
 
   // Now playing
   const playing = snapshot.status === "playing";
+  const playButton = $("play");
+  playButton.innerHTML = playing
+    ? '<i class="fa-solid fa-pause"></i> Pause'
+    : '<i class="fa-solid fa-play"></i> Play';
+  playButton.title = playing ? "Pause song" : snapshot.status === "paused" ? "Resume song" : "Play selected song";
+  $("stop").disabled = !playing;
   document.body.classList.toggle("is-playing", playing); // drives the live dot
   document.body.classList.toggle("is-looping", Boolean(snapshot.looping));
   $("now-tag").textContent = snapshot.looping
@@ -289,9 +295,16 @@ function buildRow(s, pos, editable) {
     // Editor rows are for arranging only — reorder via the grip, remove via the X.
     li.querySelector(".grip").onclick = (e) => e.stopPropagation();
     li.querySelector(".rm").onclick = (e) => { e.stopPropagation(); removeAt(pos); };
+    li.onclick = () => {
+      if (dragging || justDragged) return;
+      send("selectPdfSong", { pos });
+    };
   } else {
     // Playback rows: tap to play (the playback view has no drag, so no guard needed).
-    li.onclick = () => send("playPos", { pos });
+    li.onclick = () => {
+      send("selectPdfSong", { pos });
+      send("playPos", { pos });
+    };
   }
   return li;
 }
@@ -427,7 +440,11 @@ window.addEventListener("setlists-directory-changed", () => {
   currentSetlistName = null;
   send("listSetlists");
 });
-$("play").onclick = () => send("play");
+$("play").onclick = () => {
+  if (snapshot?.status === "playing") send("pause");
+  else if (snapshot?.status === "paused") send("resume");
+  else send("play");
+};
 $("stop").onclick = () => send("stop");
 $("panic").onclick = () => send("panic");
 $("exit-loop").onclick = () => send("releaseLoop");

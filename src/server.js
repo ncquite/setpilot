@@ -4,7 +4,7 @@
 // WebSocket, so any device on the LAN becomes a remote.
 
 import http from "node:http";
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { join, dirname, extname, normalize } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { networkInterfaces } from "node:os";
@@ -14,6 +14,7 @@ import { APP_NAME } from "./config.js";
 import { AbletonAdapter } from "./ableton/ableton-adapter.js";
 import { SetlistEngine } from "./core/engine.js";
 import { saveSetlist, loadSetlist, listSetlists, deleteSetlist } from "./core/store.js";
+import { ensurePdfMapping, mappingPath, resolveSongPdf } from "./core/song-pdfs.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PUBLIC = join(HERE, "..", "public");
@@ -126,6 +127,30 @@ async function refreshAbleton() {
 // --- HTTP static server -----------------------------------------------------
 
 const server = http.createServer(async (req, res) => {
+  const requestUrl = new URL(req.url || "/", "http://localhost");
+  if (requestUrl.pathname === "/api/song-pdf" || requestUrl.pathname === "/api/song-pdf/file") {
+    if (!isLocal(req)) { res.writeHead(403).end("Local access only"); return; }
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      const song = requestUrl.searchParams.get("song") || "";
+      const pdf = await resolveSongPdf(song);
+      if (requestUrl.pathname.endsWith("/file")) {
+        if (!pdf) { res.writeHead(404).end("No PDF mapped"); return; }
+        const body = await readFile(pdf.source);
+        if (!body.subarray(0, 1024).includes(Buffer.from("%PDF-"))) throw new Error("Die Datei ist kein PDF.");
+        res.writeHead(200, { "Content-Type": "application/pdf", "Content-Length": body.length });
+        res.end(body);
+      } else {
+        const info = pdf ? await stat(pdf.source) : null;
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ mappingPath: mappingPath(), url: pdf ? `/api/song-pdf/file?song=${encodeURIComponent(song)}&v=${info.mtimeMs}&page=${pdf.page}#page=${pdf.page}` : null }));
+      }
+    } catch (err) {
+      res.writeHead(400, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: `PDF konnte nicht geladen werden: ${err.message}` }));
+    }
+    return;
+  }
   if (!remoteEnabled && !isLocal(req)) {
     res.writeHead(403, { "Content-Type": "text/plain" });
     res.end("SetPilot remote is off. Turn it on in the app to connect from this device.");
@@ -162,7 +187,17 @@ function broadcastConnection() {
   broadcast({ type: "connection", abletonConnected });
 }
 
-engine.on("state", (snapshot) => broadcast({ type: "state", snapshot }));
+let pdfSong = null;
+let lastPdfCurrent = null;
+engine.on("state", (snapshot) => {
+  const current = snapshot.current?.name ?? null;
+  if (current !== lastPdfCurrent) {
+    lastPdfCurrent = current;
+    pdfSong = current;
+    broadcast({ type: "pdfSong", song: pdfSong });
+  }
+  broadcast({ type: "state", snapshot });
+});
 
 // Throttle progress ticks so we don't flood clients (~10/s is plenty for reels).
 let lastTick = 0;
@@ -178,6 +213,13 @@ engine.on("tick", ({ beat, endBeat, song }) => {
 async function handleCommand(ws, msg) {
   const { action, payload } = msg;
   switch (action) {
+    case "selectPdfSong": {
+      const song = engine.setlist[payload.pos];
+      if (!song) break;
+      pdfSong = song.name;
+      broadcast({ type: "pdfSong", song: pdfSong });
+      break;
+    }
     case "play": engine.play(); break;
     case "playPos": engine.playPos(payload.pos); break;
     case "playSection": engine.playSection(payload.atBeats); break;
@@ -240,6 +282,7 @@ wss.on("connection", async (ws, req) => {
     remoteEnabled,
     lanUrls: lanUrls(),
     snapshot: engine.snapshot(),
+    pdfSong,
     setlists: await listSetlists(),
   }));
   ws.on("message", async (raw) => {
@@ -278,6 +321,7 @@ function lanAddresses() {
 }
 
 export async function startServer() {
+  await ensurePdfMapping();
   await adapter.connect();
   await refreshAbleton();
   setInterval(refreshAbleton, HEARTBEAT_MS); // heartbeat + reconnect + locator watchdog

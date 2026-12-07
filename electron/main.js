@@ -16,8 +16,21 @@ const preloadPath = fileURLToPath(new URL("preload.cjs", import.meta.url));
 
 let win;
 let midiWin = null;
+let pdfWin = null;
 let preferencesWin = null;
 let serverUrl = null; // base URL of the in-process server, set on boot
+
+function openPdfWindow() {
+  if (pdfWin && !pdfWin.isDestroyed()) return pdfWin.focus();
+  pdfWin = new BrowserWindow({
+    width: 900, height: 1000, minWidth: 400, minHeight: 300,
+    title: "SetPilot — PDF", backgroundColor: "#0e0e11",
+    webPreferences: { contextIsolation: true, nodeIntegration: false },
+  });
+  pdfWin.setMenuBarVisibility(false);
+  pdfWin.loadURL(`${serverUrl}/pdf.html`);
+  pdfWin.on("closed", () => { pdfWin = null; });
+}
 
 function openPreferences() {
   if (preferencesWin && !preferencesWin.isDestroyed()) return preferencesWin.focus();
@@ -153,7 +166,7 @@ function buildMenu() {
       : []),
     { role: "editMenu" },
     { role: "viewMenu" },
-    { role: "windowMenu" },
+    { label: "Window", submenu: [{ label: "PDF anzeigen", accelerator: "CmdOrCtrl+Shift+P", click: openPdfWindow }, { role: "minimize" }, { role: "close" }] },
     ...(isMac ? [] : [{ role: "help", submenu: [midiItem, installItem, about] }]),
   ];
 
@@ -217,6 +230,10 @@ async function createWindow() {
     promptAndInstall(win, "startup").catch(() => {});
   });
   win.loadURL(url);
+  openPdfWindow();
+  win.on("closed", () => {
+    if (pdfWin && !pdfWin.isDestroyed()) pdfWin.close();
+  });
 
   // Keep external links (docs, etc.) in the system browser, not the app window.
   win.webContents.setWindowOpenHandler(({ url }) => {

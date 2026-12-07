@@ -7,6 +7,7 @@ import { EventEmitter } from "node:events";
 import { beatsToSeconds } from "./songs.js";
 
 const TICK_MS = 25; // playhead poll interval for end-detection
+const CUE_PLAY_DELAY_MS = 200; // let Live finish selecting the locator before play
 // End-of-song handling: once the playhead is within ~one poll of the fire time we
 // commit the action to a short wall-clock timer, so it lands precisely no matter
 // how the polls fall (pure polling was jittery — a slow poll landed the stop late
@@ -31,6 +32,7 @@ export class SetlistEngine extends EventEmitter {
     this.status = "idle"; // idle | playing | paused
     this.tempo = 120;
     this._watch = null;
+    this._pendingPlay = null;
     this._pausedBeat = null;
     this._loopBeat = null; // start beat of the section/song currently vamping, or null
   }
@@ -97,7 +99,6 @@ export class SetlistEngine extends EventEmitter {
     this._rollTo(song.timeBeats, song.index, wasPlaying);
 
     this._emit();
-    this._startWatch(song.timeBeats);
   }
 
   /**
@@ -113,11 +114,19 @@ export class SetlistEngine extends EventEmitter {
    * @param {number} cueIndex  the locator's cue-point index (for the cold-start jump)
    */
   _rollTo(beats, cueIndex, wasPlaying) {
+    // A second selection during the delay still needs a cold-start cue jump.
+    wasPlaying = wasPlaying && this._pendingPlay == null;
+    this._stopWatch();
     if (wasPlaying) {
       this.adapter.setPosition(beats);
+      this._startWatch(beats);
     } else {
       this.adapter.jumpToCue(cueIndex);
-      this.adapter.play();
+      this._pendingPlay = setTimeout(() => {
+        this._pendingPlay = null;
+        this.adapter.play();
+        this._startWatch(beats);
+      }, CUE_PLAY_DELAY_MS);
     }
   }
 
@@ -157,7 +166,6 @@ export class SetlistEngine extends EventEmitter {
     this.status = "playing";
     this._rollTo(beats, this._cueIndexAt(beats), wasPlaying);
     this._emit();
-    this._startWatch(beats);
   }
 
   /** Advance to the next song, or stop at the end of the set. */
@@ -332,6 +340,8 @@ export class SetlistEngine extends EventEmitter {
   }
 
   _stopWatch() {
+    clearTimeout(this._pendingPlay);
+    this._pendingPlay = null;
     if (this._watch) {
       this._watch.cancelled = true;
       clearTimeout(this._watch.endTimer);

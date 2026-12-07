@@ -242,8 +242,9 @@ body.is-looping .exitloop-btn { display: inline-flex; }
   background: var(--card-2); border: 1px solid var(--border); border-radius: 12px;
   transition: background 0.15s ease, border-color 0.15s ease, transform 0.05s ease;
 }
-.ctlbtn:hover { border-color: var(--muted); }
-.ctlbtn:active { transform: scale(0.98); }
+.ctlbtn:hover:not(:disabled) { border-color: var(--muted); }
+.ctlbtn:active:not(:disabled) { transform: scale(0.98); }
+.ctlbtn:disabled { opacity: 0.35; cursor: default; }
 .ctlbtn.danger { color: var(--danger); }
 .ctlbtn.danger:hover { border-color: var(--danger); background: rgba(240, 88, 79, 0.08); }
 
